@@ -7,6 +7,8 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
+import struct
 import tempfile
 
 import numpy as np
@@ -19,6 +21,8 @@ LAYER_UM = 0.5
 CYLINDER_DIAMETER_UM = 50.0
 ANNULI = 50
 AZIMUTHAL_SEGMENTS = 128
+WUYI_XY_UM_PER_MM = 1.8
+WUYI_Z_UM_PER_MM = 10.0
 PACKAGED_BUILDER = writer.ROOT / 'vendor' / 'slc_builder_subset.py'
 PACKAGED_BUILDER_SHA256 = 'b23d330788ee21bc1c24d49142362313ed8884d356ba7725cfd20128e22d1220'
 
@@ -96,12 +100,35 @@ def _keep_rejected(folder: Path, raw: bytes, source: bytes, audit: dict) -> Path
     return rejected
 
 
+def _encode_wuyi_slc(parsed: dict, total_height_um: float) -> bytes:
+    """Encode the verified physical contours using the Wuyi axis conversions."""
+    radius_mm = CYLINDER_DIAMETER_UM / (2 * WUYI_XY_UM_PER_MM)
+    xy_bounds = f'{-radius_mm:.12g},{radius_mm:.12g}'
+    top_mm = total_height_um / WUYI_Z_UM_PER_MM
+    pitch_mm = LAYER_UM / WUYI_Z_UM_PER_MM
+    header, replacements = re.subn(r'(?<=-EXTENTS )\S+ \S+ \S+$',
+                                   f'{xy_bounds} {xy_bounds} 0,{top_mm:g}', parsed['header'])
+    if replacements != 1:
+        raise ValueError('The staging SLC lacks one canonical extents field.')
+    blocks = [header.encode('ascii') + b'\r\n\x1a', bytes(256), struct.pack('<B4f', 1, 0, pitch_mm, 0, 0)]
+    xy_multiplier = 1000 / WUYI_XY_UM_PER_MM
+    for index, (_, loops) in enumerate(parsed['layers']):
+        if len(loops) != 1:
+            raise ValueError('Expected one connected contour per layer.')
+        xy_mm = (loops[0] * xy_multiplier).astype('<f4')
+        blocks.append(struct.pack('<fIII', index * pitch_mm, 1, len(xy_mm), 0))
+        blocks.append(xy_mm.tobytes())
+    blocks.append(struct.pack('<fI', top_mm, 0xffffffff))
+    return b''.join(blocks)
+
+
 def export_slc(
     destination: Path,
     height_um: float,
     heights_500nm_um: Sequence[float],
     *,
     inference_provenance: dict | None = None,
+    wuyi_scaled: bool = False,
 ) -> dict:
     """Export one exact user-named SLC and two geometry verification sidecars."""
     design = _design(height_um, heights_500nm_um, inference_provenance)
@@ -136,9 +163,15 @@ def export_slc(
             design, source_path, staging / "assembly", builder, core, assembly,
             "D01.slc", layer_um=LAYER_UM, make_preview=False,
         )
-        raw = Path(manifest["final_slc"]).read_bytes()
+        staged_slc = Path(manifest["final_slc"])
+        raw = staged_slc.read_bytes()
+        xy_um_per_mm = z_um_per_mm = 1000.0
+        if wuyi_scaled:
+            xy_um_per_mm, z_um_per_mm = WUYI_XY_UM_PER_MM, WUYI_Z_UM_PER_MM
+            raw = _encode_wuyi_slc(core.independent_read(staged_slc), manifest['total_height_um'])
         try:
-            audit = independent.audit(raw, source, LAYER_UM, AZIMUTHAL_SEGMENTS, "assembly")
+            audit = independent.audit(raw, source, LAYER_UM, AZIMUTHAL_SEGMENTS, "assembly",
+                                      xy_um_per_mm=xy_um_per_mm, z_um_per_mm=z_um_per_mm)
         except ValueError as exc:
             rejected = _keep_rejected(destination.parent, raw, source, {"status": "FAIL", "error": str(exc)})
             raise RuntimeError(f"SLC geometry audit could not read the export. Evidence: {rejected}") from exc
@@ -148,6 +181,13 @@ def export_slc(
             raise RuntimeError(f"SLC geometry audit failed ({failed}). Evidence: {rejected}")
 
     slc_sha = hashlib.sha256(raw).hexdigest()
+    scales = [xy_um_per_mm, xy_um_per_mm, z_um_per_mm]
+    measurements = audit['measurements']
+    pitch_mm = measurements['encoded_sampling_spacing_mm']
+    interval_min, interval_max = measurements['slab_interval_range_um']
+    dimensions_mm = [(bounds[1] - bounds[0]) / scale
+                     for bounds, scale in zip(measurements['actual_bounds_um'], scales, strict=True)]
+    audit['physical_um_per_file_mm_xyz'] = scales
     audit["provenance"] = {
         "slc_sha256": slc_sha,
         "source_design_sha256": hashlib.sha256(source).hexdigest(),
@@ -161,8 +201,25 @@ def export_slc(
     manifest.pop("actual_builder_output")
     manifest.pop("source_design")
     manifest.pop("independent_audit_required")
+    if wuyi_scaled:
+        manifest['physical_staging_slc_sha256'] = manifest['final_slc_sha256']
+        manifest['exporter_internal_checks_use_physical_staging_slc'] = True
     manifest.update({
         "final_slc": str(destination),
+        "final_slc_sha256": slc_sha,
+        "final_slc_bytes": len(raw),
+        "physical_um_per_file_mm_xyz": scales,
+        "scale_overrides_mm_per_source_um": {"xy": 1 / xy_um_per_mm, "z": 1 / z_um_per_mm},
+        "encoded_file_dimensions_mm": dimensions_mm,
+        "encoded_layer_interval_mm": pitch_mm,
+        "first_minimum_z_um": measurements['first_minimum_z_um'],
+        "last_minimum_z_um": measurements['last_minimum_z_um'],
+        "terminal_top_um": measurements['terminal_top_um'],
+        "binary_sampling_spacing_um": measurements['sampling_spacing_um'],
+        "actual_slab_interval_min_um": interval_min,
+        "actual_slab_interval_max_um": interval_max,
+        "terminal_slab_interval_um": measurements['terminal_top_um'] - measurements['last_minimum_z_um'],
+        "maximum_slab_interval_error_um": max(abs(interval_min - LAYER_UM), abs(interval_max - LAYER_UM)),
         "source_design_exact_json_utf8": source.decode("utf-8"),
         "source_design": design,
         "original_builder_source_sha256": writer.BUILDER_SHA,
@@ -180,6 +237,8 @@ def export_slc(
         "slc_sha256": slc_sha,
         "layer_count": manifest["layer_count"],
         "layer_interval_um": LAYER_UM,
+        "encoded_layer_interval_mm": pitch_mm,
+        "physical_um_per_file_mm_xyz": scales,
         "actual_slab_interval_min_um": manifest["actual_slab_interval_min_um"],
         "actual_slab_interval_max_um": manifest["actual_slab_interval_max_um"],
         "cylinder_height_um": manifest["cylinder_height_um"],

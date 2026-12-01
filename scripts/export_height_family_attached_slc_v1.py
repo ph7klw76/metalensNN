@@ -34,7 +34,7 @@ BUILDER_REVIEW_SHA='91ad7945a353ea85fc38a11ee6b8302b0f04f40a20bb690c1c3b5ae88884
 HELPERS={
  'scripts/export_metalens_slc.py':'2015a18d380c0d9344b1fcd4c97566d75cca37dbe898a4b6af598a9324c5420a',
  'scripts/export_cylinder_metalens_slc.py':'3a2e2205178929e3c09f4ebdf9ffa909fbf40ef3022ffff81c3d73ba3e607346',
- 'scripts/audit_metalens_slc.py':'28e2bb508c6e2b89d057aeee23276f6186c519bb7ddfdfef25c6dd7c678c2164',
+ 'scripts/audit_metalens_slc.py':'6986070ddccfd39d741a5f19cbd7e13b20f6d0eadc3594a21a7be0529b1eab6f',
  'src/fiber_metalens_nn/geometry.py':'6da888fa1dbad634efe067ed7a26435696f47b6512f30f5bd3876e4a557baf4d'}
 SOURCES={
  40:dict(path=CAMPAIGN/'maxwell_validation_v1/frozen_designs/NN_H40.json',sha256='16a765787ce3dd50ad34bc6e8f3dac89e0fd0e6c3723ec6460cfa8bbe1b0b362',identity='maxwell_validation_v1:43',filename='C01.slc'),

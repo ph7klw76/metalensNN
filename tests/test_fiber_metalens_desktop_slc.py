@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from fiber_metalens_desktop_slc import export_slc, validate_height
+from verify_desktop_slc_bytes import inspect_export
 
 
 class DesktopSlcTest(unittest.TestCase):
@@ -22,38 +23,34 @@ class DesktopSlcTest(unittest.TestCase):
                 validate_height(invalid)
 
     def test_export_matches_verified_500nm_binaries(self):
-        references = ROOT / "exports/height_family_cylinder_attached_slc_500nm_v5"
+        references = json.loads((ROOT / "tests/fixtures/desktop_slc_profiles.json").read_bytes())
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
-            for height, filename, layers in ((40, "C01.slc", 86), (75, "C02.slc", 156), (100, "C03.slc", 206)):
-                with self.subTest(height=height):
-                    source_path = references / "fabrication_sources" / f"NN_H{height}_500nm_fabrication.json"
-                    design = json.loads(source_path.read_text(encoding="utf-8"))
-                    chosen = folder / f"User custom name H{height}.slc"
-                    result = export_slc(chosen, height, design["heights_um"])
-                    raw = chosen.read_bytes()
-                    self.assertEqual(raw, (references / f"H{height:03d}" / filename).read_bytes())
-                    self.assertEqual(Path(result["slc_path"]), chosen)
-                    self.assertEqual(result["audit_status"], "PASS")
-                    self.assertEqual(result["audit_check_count"], 19)
-                    self.assertEqual(result["layer_count"], layers)
-                    self.assertEqual(result["layer_interval_um"], 0.5)
-                    self.assertEqual(result["total_height_um"], height + 3)
+            for reference in references:
+                height = reference["height_um"]
+                relief = reference["heights_um"]
+                terminal_height = reference["terminal_height_um"]
+                for mode, scales, pitch in (("true_size", [1000, 1000, 1000], 0.0005),
+                                            ("wuyi", [1.8, 1.8, 10.0], 0.05)):
+                    with self.subTest(height=height, mode=mode):
+                        chosen = folder / f"User custom name H{height} {mode}.slc"
+                        result = export_slc(chosen, height, relief, wuyi_scaled=mode == "wuyi")
+                        raw = chosen.read_bytes()
+                        self.assertEqual(hashlib.sha256(raw).hexdigest(), reference[f"{mode}_sha256"])
+                        self.assertEqual(Path(result["slc_path"]), chosen)
+                        self.assertEqual(result["audit_status"], "PASS")
+                        self.assertEqual(result["audit_check_count"], 19)
+                        self.assertEqual(result["layer_count"], round(terminal_height / 0.5))
+                        self.assertEqual(result["total_height_um"], terminal_height)
+                        self.assertEqual(result["physical_um_per_file_mm_xyz"], scales)
+                        self.assertAlmostEqual(result["encoded_layer_interval_mm"], pitch, places=8)
+                        verification = inspect_export(chosen, height)
+                        self.assertEqual(verification["status"], "PASS")
+                        self.assertEqual(verification["checked_annular_transitions"], 50)
 
-                    manifest = json.loads(Path(result["manifest_path"]).read_text(encoding="utf-8"))
-                    audit_bytes = Path(result["audit_path"]).read_bytes()
-                    audit = json.loads(audit_bytes)
-                    source_bytes = manifest["source_design_exact_json_utf8"].encode("utf-8")
-                    self.assertEqual(hashlib.sha256(source_bytes).hexdigest(), manifest["source_design_sha256"])
-                    self.assertEqual(json.loads(source_bytes), manifest["source_design"])
-                    self.assertEqual(hashlib.sha256(audit_bytes).hexdigest(), manifest["independent_audit_sha256"])
-                    self.assertEqual(hashlib.sha256(raw).hexdigest(), audit["provenance"]["slc_sha256"])
-                    self.assertEqual(audit["status"], "PASS")
-                    self.assertTrue(all(audit["checks"].values()))
-
-                    with self.assertRaises(FileExistsError):
-                        export_slc(chosen, height, design["heights_um"])
-                    self.assertEqual(chosen.read_bytes(), raw)
+                        with self.assertRaises(FileExistsError):
+                            export_slc(chosen, height, relief, wuyi_scaled=mode == "wuyi")
+                        self.assertEqual(chosen.read_bytes(), raw)
 
 
 if __name__ == "__main__":

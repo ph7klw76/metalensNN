@@ -39,9 +39,16 @@ def inspect_export(path, expected_height):
     slc_sha = hashlib.sha256(raw).hexdigest()
     require(audit['status'] == 'PASS' and all(audit['checks'].values()), 'Export-side audit did not pass')
     require(audit['provenance']['slc_sha256'] == slc_sha, 'SLC SHA mismatch')
+    require(manifest['final_slc_sha256'] == slc_sha and manifest['final_slc_bytes'] == len(raw),
+            'Manifest does not describe these SLC bytes')
     require(audit['provenance']['source_design_sha256'] == hashlib.sha256(source_bytes).hexdigest(),
             'Source SHA mismatch')
     require(manifest['independent_audit_sha256'] == hashlib.sha256(audit_bytes).hexdigest(), 'Audit SHA mismatch')
+    legacy = [1000.0, 1000.0, 1000.0]
+    scales = manifest.get('physical_um_per_file_mm_xyz', legacy)
+    require(scales in (legacy, [1.8, 1.8, 10.0]), 'Unknown supported file scale')
+    require(audit.get('physical_um_per_file_mm_xyz', legacy) == scales, 'Audit and manifest scales differ')
+    xy_um_per_mm, _, z_um_per_mm = scales
     profile_sha = hashlib.sha256(struct.pack('<50f', *relief)).hexdigest()
     provenance = design.get('inference_provenance') or {}
     if 'export_profile_sha256' in provenance:
@@ -53,8 +60,8 @@ def inspect_export(path, expected_height):
     extents = re.search(r'-EXTENTS\s+(\S+)\s+(\S+)\s+(\S+)', header).groups()
     absolute = [height + h for h in relief]
     total = max(absolute)
-    for token, expected in zip(extents, ((-25, 25), (-25, 25), (0, total))):
-        require(all(abs(float(v) * 1000 - w) <= POSITION_TOLERANCE_UM
+    for token, expected, scale in zip(extents, ((-25, 25), (-25, 25), (0, total)), scales, strict=True):
+        require(all(abs(float(v) * scale - w) <= POSITION_TOLERANCE_UM
                     for v, w in zip(token.split(','), expected, strict=True)), 'Incorrect header dimensions')
     position = header_end + 3
     require(raw[position:position + 256] == bytes(256), 'Nonzero reserved bytes')
@@ -64,7 +71,9 @@ def inspect_export(path, expected_height):
     sampling_start, sampling_spacing, compensation, reserved = struct.unpack_from('<4f', raw, position)
     position += 16
     require(sampling_start == compensation == reserved == 0, 'Unexpected sampling table values')
-    require(abs(sampling_spacing * 1000 - LAYER_UM) <= POSITION_TOLERANCE_UM, 'Incorrect sampling spacing')
+    require(abs(sampling_spacing * z_um_per_mm - LAYER_UM) <= POSITION_TOLERANCE_UM, 'Incorrect sampling spacing')
+    require(manifest.get('encoded_layer_interval_mm', sampling_spacing) == sampling_spacing,
+            'Encoded sampling interval disagrees with the manifest')
 
     radial_step = radius / len(absolute)
     expected_count = round(total / LAYER_UM)
@@ -76,11 +85,12 @@ def inspect_export(path, expected_height):
     for index in range(expected_count):
         z_mm, contours, points, gaps = struct.unpack_from('<fIII', raw, position)
         position += 16
-        z_um = z_mm * 1000
+        z_um = z_mm * z_um_per_mm
         z_layers.append(z_um)
         require(abs(z_um - index * LAYER_UM) <= POSITION_TOLERANCE_UM, f'Incorrect lower bound at layer {index}')
         require(contours == 1 and gaps == 0 and points >= SEGMENTS + 1, f'Incorrect topology at layer {index}')
-        xy = [(x * 1000, y * 1000) for x, y in struct.iter_unpack('<ff', raw[position:position + points * 8])]
+        xy = [(x * xy_um_per_mm, y * xy_um_per_mm)
+              for x, y in struct.iter_unpack('<ff', raw[position:position + points * 8])]
         position += points * 8
         require(len(xy) == points and all(math.isfinite(x) and math.isfinite(y) for x, y in xy), 'Incomplete contour')
         require(xy[0] == xy[-1] and all(a != b for a, b in zip(xy, xy[1:])), 'Open or degenerate contour')
@@ -98,7 +108,7 @@ def inspect_export(path, expected_height):
                 recovered_tops[band] = (index + 1) * LAYER_UM
 
     terminal_z, sentinel = struct.unpack_from('<fI', raw, position)
-    terminal_z *= 1000
+    terminal_z *= z_um_per_mm
     require(sentinel == 0xffffffff and position + 8 == len(raw), 'Missing or nonterminal end record')
     require(abs(terminal_z - total) <= POSITION_TOLERANCE_UM, 'Incorrect top Z')
     require(recovered_tops == absolute, 'Binary annular transitions differ from the source')
@@ -107,6 +117,7 @@ def inspect_export(path, expected_height):
         'status': 'PASS', 'slc': str(path), 'slc_sha256': slc_sha,
         'profile_sha256_float32': profile_sha, 'cylinder_height_um': height,
         'cylinder_diameter_um': radius * 2, 'observed_terminal_height_um': terminal_z,
+        'physical_um_per_file_mm_xyz': scales, 'encoded_layer_interval_mm': sampling_spacing,
         'predicted_useful_modal_efficiency': provenance.get('predicted_useful_modal_efficiency'),
         'layer_count': expected_count, 'full_radius_layer_count': count_full_radius,
         'checked_annular_transitions': len(absolute), 'max_radius_error_um': max_radius_error,

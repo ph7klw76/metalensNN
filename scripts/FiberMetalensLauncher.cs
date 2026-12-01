@@ -7,7 +7,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Fiber Metalens Designer")]
 [assembly: AssemblyProduct("Fiber Metalens Designer")]
 [assembly: AssemblyDescription("Windows launcher for the fiber metalens design window")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 internal static class FiberMetalensLauncher
 {

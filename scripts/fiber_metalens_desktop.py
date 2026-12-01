@@ -175,7 +175,7 @@ class DesignWindow:
         footer.grid(row=3, column=0, sticky='ew', padx=18, pady=12)
         footer.columnconfigure(0, weight=1)
         self.label(footer, 'Export cylinder and relief', bold=True, size=12).grid(row=0, column=0, sticky='w')
-        self.export_button = ttk.Button(footer, text='Save 500 nm SLC…', style='Accent.TButton',
+        self.export_button = ttk.Button(footer, text='Save Wuyi SLC…', style='Accent.TButton',
                                         command=self.export, state='disabled')
         self.export_button.grid(row=0, column=1, sticky='e', padx=(12, 0))
         self.status = tk.StringVar(value='Enter a height and select Generate design.')
@@ -276,7 +276,7 @@ class DesignWindow:
             geometry.configure(text=f"Max. relief {design['max_relief_um']:.2f} µm   •   "
                                     f"Assembly height {design['assembly_top_um']:.2f} µm")
         self.result = result
-        self.status.set(f"H = {result['height_um']:g} µm. Profiles ready. SLC export uses 0.50 µm layers.")
+        self.status.set(f"H = {result['height_um']:g} µm. Wuyi SLC uses 0.05 file mm per layer (500 nm physical).")
 
     def export(self):
         if self.busy or not self.result:
@@ -288,7 +288,7 @@ class DesignWindow:
             return
         export_folder = PROJECT / 'exports'
         name = filedialog.asksaveasfilename(parent=self.root, title='Save verified 500 nm assembly',
-            initialdir=export_folder if export_folder.is_dir() else PROJECT, initialfile=f'Metalens_H{height:g}um_500nm.slc',
+            initialdir=export_folder if export_folder.is_dir() else PROJECT, initialfile=f'Wuyi_H{height:g}um_500nm.slc',
             defaultextension='.slc', filetypes=[('SLC contours', '*.slc')], confirmoverwrite=False)
         if not name:
             return
@@ -303,7 +303,7 @@ class DesignWindow:
         if output['audit_status'] != 'PASS':
             raise ValueError('The exported geometry did not pass its independent audit.')
         self.exported_path = Path(output['slc_path'])
-        self.status.set(f"Geometry verified · {output['layer_count']} layers × 0.50 µm · "
+        self.status.set(f"Geometry verified · {output['layer_count']} layers × {output['encoded_layer_interval_mm']:.2f} file mm · "
                         f"{output['total_height_um']:g} µm total\n{self.exported_path}")
 
     def receive_events(self):
@@ -345,7 +345,7 @@ def export_design(path, result):
     from fiber_metalens_desktop_slc import export_slc
 
     design = result['design_500nm']
-    return export_slc(path, result['height_um'], design['heights_um'], inference_provenance={
+    return export_slc(path, result['height_um'], design['heights_um'], wuyi_scaled=True, inference_provenance={
         'model': result['provenance'], 'backend': result['backend'],
         'predicted_useful_modal_efficiency': design['useful_modal_efficiency'],
         'fine_profile_sha256': result['design_50nm']['profile_sha256'],

@@ -36,8 +36,10 @@ def signed_area(p):
                         - p[:, 1] * np.roll(p[:, 0], -1)) / 2)
 
 
-def read_slc(raw):
+def read_slc(raw, *, xy_um_per_mm=1000.0, z_um_per_mm=1000.0):
     """Parse records directly from the supplied bytes, without writer helpers."""
+    if any(not math.isfinite(scale) or scale <= 0 for scale in (xy_um_per_mm, z_um_per_mm)):
+        raise ValueError('Physical micrometres per file millimetre must be finite and positive')
     end = raw.find(b'\r\n\x1a', 0, 2048)
     if end < 0 or end + 3 > 2048:
         raise ValueError('Missing/oversized ASCII SLC header')
@@ -49,8 +51,9 @@ def read_slc(raw):
     match = re.search(r'-EXTENTS\s+([^ ]+)\s+([^ ]+)\s+([^ ]+)', header)
     if not match:
         raise ValueError('Missing EXTENTS')
-    extents = np.asarray([[float(x) * 1000 for x in token.split(',')]
-                          for token in match.groups()])
+    scales = (xy_um_per_mm, xy_um_per_mm, z_um_per_mm)
+    extents = np.asarray([[float(x) * scale for x in token.split(',')]
+                          for token, scale in zip(match.groups(), scales, strict=True)])
     if extents.shape != (3, 2) or not np.isfinite(extents).all():
         raise ValueError('Invalid EXTENTS')
     cursor = end + 3
@@ -80,18 +83,19 @@ def read_slc(raw):
     layers = []
     while True:
         z_mm, nboundaries = take('<fI')
-        if not math.isfinite(z_mm):
+        z_um = z_mm * z_um_per_mm
+        if not math.isfinite(z_um):
             raise ValueError('Nonfinite Z')
         if nboundaries == 0xffffffff:
-            if not layers or z_mm * 1000 <= layers[-1]['z_um']:
+            if not layers or z_um <= layers[-1]['z_um']:
                 raise ValueError('Invalid terminal top')
             if cursor != len(raw):
                 raise ValueError('Trailing bytes after terminal record')
-            top_um = z_mm * 1000
+            top_um = z_um
             break
         if not nboundaries or nboundaries > (len(raw) - cursor) // 8:
             raise ValueError('Empty/implausible boundary count')
-        if layers and z_mm * 1000 <= layers[-1]['z_um']:
+        if layers and z_um <= layers[-1]['z_um']:
             raise ValueError('Z records are not strictly increasing')
         loops = []
         for _ in range(nboundaries):
@@ -103,9 +107,9 @@ def read_slc(raw):
                 raise ValueError('Nonfinite/open contour')
             if np.any(np.all(np.diff(xy, axis=0) == 0, axis=1)):
                 raise ValueError('Zero-length segment')
-            loops.append(xy[:-1] * 1000)
-        layers.append({'z_um': z_mm * 1000, 'loops': loops})
-    if abs(sampling[0] * 1000 - layers[0]['z_um']) > 1e-10:
+            loops.append(xy[:-1] * xy_um_per_mm)
+        layers.append({'z_um': z_um, 'loops': loops})
+    if abs(sampling[0] * z_um_per_mm - layers[0]['z_um']) > 1e-10:
         raise ValueError('Sampling start does not equal first contour Z')
     return {'header': header, 'extents_um': extents, 'sampling': sampling,
             'layers': layers, 'top_um': top_um,
@@ -186,7 +190,8 @@ def intersection_area(subject, clip):
     return max(0.0, signed_area(current)) if len(current) >= 3 else 0.0
 
 
-def audit(raw, source_raw, layer_um=.05, segments=128, component='relief-only'):
+def audit(raw, source_raw, layer_um=.05, segments=128, component='relief-only', *,
+          xy_um_per_mm=1000.0, z_um_per_mm=1000.0):
     """Compare minimum-Z contour occupancy with source JSON, never writer output.
 
     ``relief-only`` retains the original API and zero-based relief coordinates.
@@ -195,7 +200,7 @@ def audit(raw, source_raw, layer_um=.05, segments=128, component='relief-only'):
     """
     if component not in ('relief-only', 'assembly'):
         raise ValueError('Component must be relief-only or assembly')
-    parsed = read_slc(raw)
+    parsed = read_slc(raw, xy_um_per_mm=xy_um_per_mm, z_um_per_mm=z_um_per_mm)
     source = json.loads(source_raw.decode('utf-8-sig'))
     if source.get('units') != 'um':
         raise ValueError('Source design must explicitly use um')
@@ -334,7 +339,7 @@ def audit(raw, source_raw, layer_um=.05, segments=128, component='relief-only'):
             max_dimension_error <= POSITION_TOLERANCE_UM,
         'explicit_fixed_layer_count': len(zs) == expected_count,
         'minimum_z_record_grid_starts_at_zero': grid_error <= POSITION_TOLERANCE_UM,
-        'sampling_spacing_matches_requested': abs(parsed['sampling'][1] * 1000 - layer_um) <= POSITION_TOLERANCE_UM,
+        'sampling_spacing_matches_requested': abs(parsed['sampling'][1] * z_um_per_mm - layer_um) <= POSITION_TOLERANCE_UM,
         'standard_minimum_z_step_transitions': max_transition_error <= POSITION_TOLERANCE_UM,
         'radial_bins_have_contiguous_z_occupancy': bool(intervals_contiguous),
         'standard_minimum_z_symmetric_difference': relative_difference <= SYMMETRIC_DIFFERENCE_RELATIVE_TOLERANCE,
@@ -372,8 +377,10 @@ def audit(raw, source_raw, layer_um=.05, segments=128, component='relief-only'):
                        'relative_symmetric_difference_to_regular_polygon_mesh': SYMMETRIC_DIFFERENCE_RELATIVE_TOLERANCE},
         'measurements': {
             'bytes': len(raw), 'layer_count': len(zs),
-            'sampling_start_um': float(parsed['sampling'][0] * 1000),
-            'sampling_spacing_um': float(parsed['sampling'][1] * 1000),
+            'sampling_start_um': float(parsed['sampling'][0] * z_um_per_mm),
+            'sampling_spacing_um': float(parsed['sampling'][1] * z_um_per_mm),
+            'encoded_sampling_spacing_mm': float(parsed['sampling'][1]),
+            'slab_interval_range_um': [float((tops-zs).min()), float((tops-zs).max())],
             'first_minimum_z_um': float(zs[0]), 'last_minimum_z_um': float(zs[-1]),
             'terminal_top_um': parsed['top_um'],
             'actual_bounds_um': actual_bounds.tolist(), 'expected_bounds_um': expected_bounds.tolist(),

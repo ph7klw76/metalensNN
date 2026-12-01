@@ -6,13 +6,17 @@ The reference design uses a 10.4 µm Gaussian fiber mode-field diameter, a 50 µ
 
 ## Portable Windows x64 app
 
-[**Download Fiber Metalens Designer for Windows x64 (ZIP, 154 MB)**](https://github.com/ph7klw76/metalensNN/releases/download/windows-x64-v1.0.0/Fiber-Metalens-Designer-Windows-x64.zip)
+[**Download Fiber Metalens Designer for Windows x64 (ZIP)**](https://github.com/ph7klw76/metalensNN/releases/download/windows-x64-v1.1.0/Fiber-Metalens-Designer-Windows-x64.zip)
 
 1. Extract the entire ZIP to a writable folder.
 2. Open the extracted folder and double-click `Fiber Metalens Designer.exe`.
-3. Generate a design and use **Save 500 nm SLC** to export the fabrication geometry.
+3. Generate a design and select **Save Wuyi SLC** to export the fabrication geometry.
 
-The package includes the CPU runtime, trained model, and SLC tools. It runs offline after download without a separate Python, Anaconda, or WSL installation. See the [release notes and SHA-256 checksum](https://github.com/ph7klw76/metalensNN/releases/tag/windows-x64-v1.0.0).
+The package includes the CPU runtime, trained model, and SLC tools. It runs offline after download without a separate Python, Anaconda, or WSL installation. See the [release notes and SHA-256 checksum](https://github.com/ph7klw76/metalensNN/releases/tag/windows-x64-v1.1.0).
+
+### Wuyi SLC coordinates
+
+In the Wuyi workflow, **1 file mm corresponds to 1.8 physical µm in X and Y** and **10 physical µm in Z**. The desktop export encodes **0.05 mm layer spacing (500 nm physically)** and a cylinder diameter of **27.777778 mm in the file (50 µm physically)**. The receiving system supplies the axis conversion. The SLC header uses millimetres. The accompanying audit and manifest record both scales. Live BJJCZ import remains unverified.
 
 ## Run from source with Python
 
@@ -24,7 +28,7 @@ python scripts/fiber_metalens_desktop_inference.py --height-um 67.5 --backend cp
 python scripts/fiber_metalens_desktop.py
 ```
 
-Run these commands from the repository root. In the window, enter `67.5`, select **Generate design**, and then select **Save 500 nm SLC**. Export writes a geometry audit and a source manifest alongside the SLC. The input indices are modeled assumptions, and the displayed efficiencies are forward-model predictions.
+Run these commands from the repository root. In the window, enter `67.5`, select **Generate design**, and then select **Save Wuyi SLC**. Export writes a geometry audit and a source manifest alongside the SLC. The input indices are modeled assumptions, and the displayed efficiencies are forward-model predictions.
 
 ## Source and reproducibility
 
