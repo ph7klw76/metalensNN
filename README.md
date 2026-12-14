@@ -4,6 +4,19 @@ This repository contains the neural inverse design, optical simulation and SLC e
 
 The reference design uses a 10.4 µm Gaussian fiber mode-field diameter, a 50 µm diameter cylinder with polymer index 1.5263, and 50 radial bands each 0.5 µm wide. The frozen model accepts cylinder heights of 40–100 µm. The desktop tool selects heights at 0.5 µm intervals and produces 50 nm and 500 nm relief profiles, with a 500 nm layer SLC export of the connected cylinder and relief.
 
+## Interactive optical bench
+
+[**Open the 1550 nm optical bench**](https://ph7klw76.github.io/metalensNN/)
+
+Drag the lens or camera to explore direct detection, focal-plane imaging and a 4f relay. Compare the predicted x and y beam diameters of the 100 µm support with a bare fiber. The simulator uses a paraxial Gaussian-core approximation. The 7° bare-fiber input is an adjustable example. The 500 nm slice design uses simulated half-angles of 3.44° and 3.46°. Coupling requires a separate calibrated measurement.
+
+| Measurement | Procedure | Interactive analysis |
+| --- | --- | --- |
+| Direct far field and one-lens setup | [Bench guide](docs/bench/files/Beam_divergence_1550nm_bench_guide.pdf) | [Camera matrix calculator](https://ph7klw76.github.io/metalensNN/files/Lens_free_divergence_calculator.html) |
+| Fixed relay and receiver power | [Calibration protocol](docs/bench/files/Fixed_relay_1550nm_verified_protocol_v2.pdf) | [Angular profile and power calculator](https://ph7klw76.github.io/metalensNN/files/Fixed_relay_calculator_1550nm.html) |
+
+The calculators process data locally in the browser. To work offline, download [the website folder](docs/bench/) with its subfolder intact and open `index.html`. GitHub Pages publishes this folder on changes to the website on `main`.
+
 ## Portable Windows x64 app
 
 [**Download Fiber Metalens Designer for Windows x64 (ZIP)**](https://github.com/ph7klw76/metalensNN/releases/download/windows-x64-v1.1.0/Fiber-Metalens-Designer-Windows-x64.zip)

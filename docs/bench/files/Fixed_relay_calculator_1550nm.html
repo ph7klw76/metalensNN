@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fixed relay | 1550 nm beam analysis</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1100px;padding:28px 30px 45px;font:16px/1.45 'Segoe UI',Arial,sans-serif;color:#143549}
+h1,h2,h3,p{margin:0 0 10px}h1{font: bold 36px/1.2 Cambria,Georgia,serif;color:#102e48;margin-top:8px}h2{font-size:22px;margin-top:22px}h3{font-size:17px}
+.top{font-size:13px;letter-spacing:.09em;border-bottom:1px solid #b7cfcf;padding-bottom:10px;font-weight:700;color:#00696a}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}.grid>*{min-width:0}
+p,.hint{font-size:14px;color:#3e5a6b}textarea,input,button{font:inherit;color:inherit}textarea,input{border:1px solid #90adb7;border-radius:5px;padding:9px;width:100%;background:#f9fcfd}
+textarea{height:106px;font:13px/1.45 Consolas,monospace;resize:vertical}label{display:block;font-weight:600;font-size:14px;margin-bottom:5px}
+button{padding:9px 16px;border:0;border-radius:5px;background:#00696a;color:white;cursor:pointer;font-size:14px;font-weight:600}
+button.alt{background:#e5f0f2;color:#104658}button:hover{background:#184362;color:white}
+.actions,.legend{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.legend{font-size:14px;font-weight:600}.legend span:before{content:"";display:inline-block;width:24px;border-top:3px solid;vertical-align:middle;margin-right:6px}
+span.sim:before{border-top-style:dashed}svg{display:block;width:100%;height:auto}
+table{width:100%;font-size:14px;border-collapse:collapse;font-variant-numeric:tabular-nums}th{text-align:left;background:#143549;color:white;font-weight:600}td,th{padding:8px 10px;border-bottom:1px solid #d1e1e5}tr:nth-child(even){background:#f1f7f8}
+#feedback,#powerout{background:#eaf5f3;border-left:4px solid #00696a;padding:11px 14px;font-size:14px;margin:10px 0}
+#feedback.alert,#powerout.alert{background:#fff1e4;border-color:#a84d20}
+#results{overflow-x:auto}.powers{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}input[type=checkbox]{width:auto;margin:11px 6px 0 0}
+small{font-size:13px;color:#416073}.foot{border-top:1px solid #b7cfcf;margin-top:20px;padding-top:12px}
+@media(max-width:730px){body{padding:18px 15px}.grid{grid-template-columns:1fr;gap:9px}.powers{grid-template-columns:1fr 1fr}h1{font-size:28px}table{min-width:670px}}
+@media print{body{padding:0;font-size:13px}.actions,.entry,textarea{display:none}h1{font-size:24px}.grid{grid-template-columns:1fr 1fr}table{font-size:12px}th{color:#132e42}.powers{grid-template-columns:repeat(4,1fr)}#results{overflow:visible}section,table{break-inside:avoid}h2{font-size:16px;margin-top:12px}}
+</style>
+<body>
+<a href="../index.html#measure" style="display:inline-block;color:#5242b8;margin-bottom:15px;font-weight:600;text-decoration:none">← Optical bench</a>
+<div class="top">1550 nm &nbsp; / &nbsp; 100 µm CYLINDER &nbsp; / &nbsp; 500 nm SLICE PITCH</div>
+<h1>Fixed-relay beam comparison</h1>
+<p>Use one matched pair of seatings per analysis. The dashed curves are the archived Meep prediction. Enter your measurements below. All calculations run locally. Export your results before closing the page.</p>
+<label for="run">Pair, sample IDs and seating</label><input id="run" placeholder="Enter a run label for your records">
+<div class="entry">
+<h2>1 &nbsp; Paste the calibrated cuts</h2>
+<p>Follow page 2 of the protocol. Enter three numeric columns per row, separated by spaces, tabs or commas. Use signed angle in degrees, then horizontal and vertical power per solid angle on that angular axis. Use decimal points and omit column headings. Either sample can be analysed on its own.</p>
+<div class="grid">
+<div><label for="bare">Bare fibre &nbsp; · &nbsp; angle (°), Iₓ, Iᵧ</label><textarea spellcheck="false" id="bare" placeholder="Paste the bare-fibre cuts here"></textarea></div>
+<div><label for="tip">Printed tip &nbsp; · &nbsp; angle (°), Iₓ, Iᵧ</label><textarea spellcheck="false" id="tip" placeholder="Paste the metalens cuts here"></textarea></div>
+</div>
+<label><input type="checkbox" id="resample" checked>Use the simulation grid for the fit, with linear interpolation and no extrapolation</label>
+<small>Use closely spaced points on both sides of zero. For a native-sampling check, clear this box. Inspect the camera image for clipping and saturation before using a fit.</small>
+</div>
+<div class="actions"><button id="compute">Calculate</button><button class="alt" id="save">Export summary CSV</button><button class="alt" id="print">Print record</button><button class="alt" id="clear">Clear values</button></div>
+<div id="feedback" role="status"></div>
+<div class="legend"><span class="sim" style="color:#245581">Simulation</span><span style="color:#a84d20">Bare fibre</span><span style="color:#00736d">Printed tip</span></div>
+<div class="grid" id="profiles"></div>
+<div id="results"></div>
+<p id="notes"></p>
+<section>
+<h2>2 &nbsp; Check the printed-tip power measurement</h2>
+<p>Enter background-subtracted simultaneous powers in µW for one printed-tip seating. The optional receiver correction uses the measured transmission of the complete reciprocal path, including the pickoff. Use the definitions on page 3.</p>
+<div class="powers">
+<label>Tap power (µW)<input type="number" min="0" step="any" id="tap"></label>
+<label>Receiver power (µW)<input type="number" min="0" step="any" id="rx"></label>
+<label>Tap factor K<sub>tap</sub><input type="number" min="0" step="any" id="k"></label>
+<label>Receiver T<sub>rx</sub> (0 to 1)<input type="number" min="0" max="1" step="any" id="tr"></label>
+</div>
+<label><input type="checkbox" id="matched">I verified the accepted mode, polarisation, throughput and mismatch uncertainty at the 104 µm plane.</label>
+<div id="powerout" role="status"></div>
+<p>Compare the corrected value with 89.02% only after this verification. This tool calculates point estimates. Include the uncertainty and independent sample count in the manuscript.</p>
+</section>
+<p class="foot">Simulation source &nbsp;·&nbsp; SLC500 H100, Meep at 32 cells/µm, run 89. The model curves are signed angular cuts from the saved fields, sampled at arcsin(m × 1.55/128) and normalised to their peaks. The analysis uses the contiguous 1/e² core and one outside neighbour per side. Full angle equals twice the reported half-angle. Normalised intensity cannot determine throughput.</p>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const ref=[[-8.35537578577,0.00027685546332,0.000254870555275],[-7.65472812725,0.000465572297417,0.000437368768745],[-6.95523019101,0.000897984924841,0.000888607172117],[-6.25677255997,0.00215869973353,0.0022478760151],[-5.55924724575,0.00624090001976,0.00659366901666],[-4.86254753075,0.0189537846495,0.0198941352784],[-4.16656781526,0.0533683125665,0.0553230206776],[-3.47120346865,0.130910549643,0.133932406342],[-2.77635068441,0.273653291794,0.277202186452],[-2.0819063381,0.484446659598,0.487888346253],[-1.38776784801,0.726017674766,0.728601774262],[-0.693833037674,0.923414546641,0.924367459865],[0,1,1],[0.693833037674,0.923414546641,0.924367459865],[1.38776784801,0.726017674766,0.728601774262],[2.0819063381,0.484446659598,0.487888346253],[2.77635068441,0.273653291794,0.277202186452],[3.47120346865,0.130910549643,0.133932406342],[4.16656781526,0.0533683125665,0.0553230206776],[4.86254753075,0.0189537846495,0.0198941352784],[5.55924724575,0.00624090001976,0.00659366901666],[6.25677255997,0.00215869973353,0.0022478760151],[6.95523019101,0.000897984924841,0.000888607172117],[7.65472812725,0.000465572297417,0.000437368768745],[8.35537578577,0.00027685546332,0.000254870555275]];
+const names=['Simulation','Bare fibre','Printed tip'],colors=['#245581','#a84d20','#00736d'];
+const fixed=(v,n=3)=>Number.isFinite(v)?v.toFixed(n):'—';
+const rad=180/Math.PI;
+function readData(id){
+ const txt=$(id).value.trim(); if(!txt)return null;
+ const data=txt.split(/\r?\n/).map((l,i)=>{
+  const a=l.trim().split(/[,\t]/).length===1?l.trim().split(/\s+/):l.trim().split(/[,\t]/).map(t=>t.trim());
+  if(a.length!==3||a.some(v=>v===''||!Number.isFinite(Number(v))))throw Error('Check row '+(i+1)+'. Enter three numeric columns.');
+  return a.map(Number);
+ }).sort((a,b)=>a[0]-b[0]);
+ if(data.length<5||data[0][0]>=0||data.at(-1)[0]<=0)throw Error('Include at least five signed angles spanning zero.');
+ if(data.some((r,i)=>Math.abs(r[0])>=90||(i&&r[0]===data[i-1][0])))throw Error('Require distinct angles strictly between −90° and +90°.');
+ return data;
+}
+function sample(d){
+ let j=0,res=[];
+ for(let m=-80;m<=80;m++){
+  const x=rad*Math.asin(m*1.55/128);
+  if(x<d[0][0]-1e-9||x>d.at(-1)[0]+1e-9) continue;
+  while(j<d.length-2&&d[j+1][0]<x)j++;
+  const a=d[j],b=d[j+1],f=Math.max(0,Math.min(1,(x-a[0])/(b[0]-a[0])));
+  res.push([x,a[1]*(1-f)+f*b[1],a[2]*(1-f)+f*b[2]]);
+ }
+ return res;
+}
+function fit(d,k){
+ if(d.length<5)throw Error('Too few angles. Extend the measured range.');
+ let i=0;
+ for(let j=1;j<d.length;j++)if(d[j][k]>d[i][k])i=j;
+ const peak=d[i][k],th=peak*Math.exp(-2);
+ if(peak<=0)throw Error('No positive peak.');
+ let l=i,r=i;
+ while(l>0&&d[l-1][k]>=th)l--;
+ while(r<d.length-1&&d[r+1][k]>=th)r++;
+ if(!l||r===d.length-1)throw Error('The measured range does not bracket both 1/e² crossings.');
+ const pts=d.slice(l-1,r+2),n=pts.length;
+ if(n<5||pts.some(q=>q[k]<=0))throw Error('Need five or more positive values in the fit interval.');
+ const x0=d[i][0],scale=(pts.at(-1)[0]-pts[0][0])/2;
+ const rows=pts.map(q=>{const t=(q[0]-x0)/scale;return [t*t,t,1,Math.log(q[k]/peak)]});
+ const mat=[0,1,2].map(h=>[0,1,2,3].map(j=>rows.reduce((s,a)=>s+a[h]*a[j],0)));
+ for(let h=0;h<3;h++){
+  let p=h;for(let j=h+1;j<3;j++)if(Math.abs(mat[j][h])>Math.abs(mat[p][h]))p=j;
+  [mat[h],mat[p]]=[mat[p],mat[h]]; const den=mat[h][h];
+  if(Math.abs(den)<1e-10)throw Error('The fit is ill-conditioned.');
+  mat[h]=mat[h].map(x=>x/den);
+  for(let j=0;j<3;j++)if(j!==h){const z=mat[j][h];mat[j]=mat[j].map((v,k)=>v-z*mat[h][k])}
+ }
+ const [a,b,c]=mat.map(r=>r[3]),rms=Math.sqrt(rows.reduce((s,r)=>s+(a*r[0]+b*r[1]+c-r[3])**2,0)/n);
+ if(!(a<0&&rms<=0.05))throw Error('Core fit rejected. Log RMS = '+fixed(rms,4)+'. Check the profile.');
+ return {angle:scale*Math.sqrt(-2/a),centre:x0-scale*b/(2*a),rms,n};
+}
+function chart(data,k){
+ const max=Math.max(9,...data.filter(Boolean).map(d=>Math.max(Math.abs(d[0][0]),Math.abs(d.at(-1)[0]))));
+ const limit=Math.ceil(max),X=x=>258+209*x/limit,Y=y=>203-162*y;
+ let s='<svg role="img" viewBox="0 0 495 252" xmlns="http://www.w3.org/2000/svg" style="font:12px Segoe UI,Arial;fill:#244963"><title>'+['','Horizontal','Vertical'][k]+' angular profiles</title>';
+ s+='<text x="49" y="20" font-weight="bold" font-size="15">'+(k===1?'Horizontal (x)':'Vertical (y)')+' · Relative intensity</text>';
+ for(const v of [0,Math.exp(-2),.5,1]){
+  s+='<path d="M49 '+Y(v)+'H467" stroke="'+(v===Math.exp(-2)?'#9b6d47':'#cedeeb')+'" stroke-dasharray="4 3"/><text text-anchor="end" x="42" y="'+(Y(v)+4)+'">'+(v===Math.exp(-2)?'1/e²':v)+'</text>';
+ }
+ for(const v of [-limit,-limit/2,0,limit/2,limit]){
+  s+='<path d="M'+X(v)+' 35V203" stroke="#d5e4eb"/><text text-anchor="middle" x="'+X(v)+'" y="220">'+v+'°</text>';
+ }
+ s+='<rect x="49" y="35" width="418" height="168" stroke="#7393a6" fill="none"/><text x="258" y="243" text-anchor="middle">Signed angle (°)</text>';
+ for(const i of [1,2,0]){
+  const d=data[i];if(!d)continue;const top=d.reduce((p,r)=>Math.max(p,r[k]),0);if(!(top>0))continue;
+  const points=d.map(r=>X(r[0]).toFixed(2)+','+Y(Math.max(0,r[k]/top)).toFixed(2)).join(' ');
+  s+='<polyline points="'+points+'" fill="none" stroke="'+colors[i]+'" stroke-width="2.4" '+(i?'':'stroke-dasharray="5 4"')+'/>';
+ }
+ return s+'</svg>';
+}
+let csv=[];
+function powers(){
+ const el=$('powerout'),vals=['tap','rx','k','tr'].map(id=>$(id).value),[pt,pr,k,t]=vals.map(Number);
+ const matched=$('matched').checked;
+ let alert=false,msg='Enter the first three values to calculate the link ratio. Leave uncalibrated values blank.',inc,raw,eta,diff;
+ if(vals.some(v=>v.length)){
+  if(vals.slice(0,3).includes('')||!(pt>0&&pr>=0&&k>0&&Number.isFinite(pt*k))){
+   alert=true;msg='Enter positive tap power and Ktap, plus non-negative receiver power.';
+  }else{
+   inc=pt*k;raw=100*pr/inc; msg='Guided input '+fixed(inc)+' µW. Link '+fixed(raw)+'%.';
+   if(raw>100){alert=true;msg+=' Link exceeds 100%. Recheck inputs.'}
+   else if(vals[3]!==''){
+    if(!(t>0&&t<=1)){alert=true;msg+=' Enter receiver transmission as a fraction greater than 0 and at most 1.'}
+    else{
+     eta=raw/t;msg+=' Corrected accepted-mode fraction '+fixed(eta)+'%.';
+     if(eta>100){alert=true;msg+=' Above 100%. Check the calibration and units.'}
+     else if(matched){diff=eta-89.0217425996676;msg+=' Difference from the model '+(diff>0?'+':'')+fixed(diff)+' percentage points.'}
+     else msg+=' Target-mode comparison requires independent mode verification.';
+    }
+   }else if(matched){alert=true;msg+=' Enter the measured receiver throughput before comparison.'}
+  }
+ }
+ el.className=alert?'alert':'';el.textContent=msg;
+ return [vals.concat([matched?'yes':'no',inc,raw,eta,diff,msg])];
+}
+function update(){
+ const data=[ref],errs=[],fits=[[],[],[]],resample=$('resample').checked;
+ for(const id of ['bare','tip']){
+  try{data.push(readData(id))}catch(e){errs.push(names[data.length]+' — '+e.message);data.push(null)}
+ }
+ for(let i=0;i<3;i++){
+  if(!data[i])continue;
+  const d=resample&&i?sample(data[i]):data[i];
+  for(let k of [1,2]){
+   try{
+    const raw=fit(data[i],k);
+    fits[i][k]=resample&&i?fit(d,k):raw;
+   }catch(e){errs.push(names[i]+' '+['','x','y'][k]+' — '+e.message)}
+  }
+ }
+ $('profiles').innerHTML=chart(data,1)+chart(data,2);
+ const rows=[['Sample','Axis','Half-angle (°)','Centre (°)','Fit points','Log RMS','Reduction (%)','Δ model (°)']];
+ for(let i=0;i<3;i++)for(const k of [1,2]){
+  const f=fits[i][k];if(!f)continue;
+  const red=i===2&&fits[1][k]?100*(1-f.angle/fits[1][k].angle):NaN;
+  rows.push([names[i],k===1?'x':'y',fixed(f.angle,4),fixed(f.centre,4),f.n,fixed(f.rms,5),fixed(red,2),fixed(i===2?f.angle-fits[0][k].angle:NaN,4)]);
+ }
+ $('results').innerHTML='<table>'+rows.map((r,i)=>'<tr>'+r.map(v=>i?'<td>'+v+'</td>':'<th>'+v+'</th>').join('')+'</tr>').join('')+'</table>';
+ const msg=errs.length?errs.join('  '):data[1]||data[2]?'Core fit passed for the supplied profiles. Verify calibration, detector response and image quality independently.':'Simulation only. No experimental data entered.';
+ $('feedback').textContent=msg;$('feedback').className=errs.length?'alert':'';
+ $('notes').textContent=(resample?'Simulation-grid comparison.':'Native measured samples. The model retains its original grid.')+' Reduction uses the matched bare fibre. Δ model is the printed half-angle minus the simulated value. Curves are peak-normalised. Negative tails are displayed at zero only in the charts.';
+ csv=[['Run label',$('run').value],['Sampling',resample?'simulation grid':'native'],['Status',msg],...rows,[],['Ptap_uW','Prx_uW','Ktap','Trx','Verified','Pinc_uW','Link_percent','Accepted_percent','Delta_model_pp','Power status'],...powers()];
+}
+$('compute').onclick=update;
+$('print').onclick=()=>{update();window.print()};
+$('save').onclick=()=>{
+ update();
+ const enc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const rows=csv.map((r,i)=>r.map((v,j)=>enc(i===0&&j===1&&/^[\s]*[=+@-]/.test(v)?"'"+v:v)).join(',')).join('\r\n');
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob(['\ufeff',rows],{type:'text/csv;charset=utf-8'}));link.download='1550nm_pair_summary.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500);
+};
+$('clear').onclick=()=>{if(!confirm('Clear all entered data from this page?'))return;for(let k of ['run','bare','tip','tap','rx','k','tr'])$(k).value='';$('matched').checked=false;$('resample').checked=true;update()};
+document.querySelectorAll('input,textarea').forEach(el=>el.addEventListener('input',update));
+update();
+</script></body></html>

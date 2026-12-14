@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Move lenses on a 1550 nm optical bench, compare a fibre-tip metalens with a bare fibre, and analyse InGaAs beam profiles.">
+<title>Optical bench · MetalensNN</title>
+<link rel="stylesheet" href="bench.css">
+<script defer src="bench.js"></script>
+</head>
+<body>
+<header><div class="wrap">
+<a class="logo" href="#simulator" aria-label="MetalensNN home"><svg viewBox="0 0 42 42" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2.2"><ellipse cx="12" cy="21" rx="7.5" ry="16.5"/><ellipse cx="20.5" cy="21" rx="7.5" ry="16.5"/><ellipse cx="29" cy="21" rx="7.5" ry="16.5"/></svg>Metalens<span>NN</span></a>
+<nav><a href="#simulator">Simulator</a><a href="#measure">Calculators</a><a href="#guides">Bench guides</a></nav>
+<a class="repo" href="https://github.com/ph7klw76/metalensNN">GitHub <span>↗</span></a>
+</div></header>
+<main class="wrap">
+<section id="simulator">
+<div class="intro"><div><div class="eyebrow">FIBRE OPTICS &nbsp; / &nbsp; 1550 nm</div>
+<h1>Optical bench</h1><p>Drag a lens or detector to compare the 100 µm metalens with a bare fibre.</p></div>
+<a class="button" href="#measure">Analyse measurements &nbsp; ↓</a></div>
+<div class="toolbar"><div class="switch" id="modes" aria-label="Optical configuration" role="group"><button data-mode="0">Lens-free</button><button data-mode="1" aria-pressed="true">One lens</button><button data-mode="2">4f relay</button></div>
+<button id="reset" class="quiet"><span>↺</span> Reset setup</button></div>
+<div class="workspace">
+<div class="visual">
+<div class="board">
+<div class="bar"><div class="legend"><label><input type="checkbox" id="bare" checked> Bare fibre (example)</label><label><input type="checkbox" id="tip" checked> Metalens</label></div>
+<button id="export" title="Save the current optical diagram as SVG">↓ &nbsp;SVG</button></div>
+<svg id="scene" viewBox="0 0 850 356" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Side view of optical bench. Move components horizontally or use the numeric controls."></svg>
+<div class="bfoot"><span>↔ &nbsp; Drag components along the axis</span><span id="scale">Sensor · 1/e² diameter</span></div>
+</div>
+<div id="readout" aria-live="polite"></div>
+</div>
+<aside>
+<h2>Bench controls</h2>
+<div class="row"><span>Profile axis</span><div class="switch small"><button id="axisX" aria-pressed="true">X</button><button id="axisY" aria-pressed="false">Y</button></div></div>
+<div id="controls"></div>
+<div id="note" role="status"></div>
+</aside>
+</div>
+<details><summary>How the simulation works</summary><div class="body">
+<p><b>Launch.</b> The 100 µm tall, 50 µm diameter metalens has a 500 nm slice pitch. Its x and y Gaussian-core half-angles come from the saved 1550 nm Meep fields at 32 cells/µm (run 89). The editable bare-fibre angle starts at an illustrative 7°. Use a measured value when available. At 0° the amber trace represents ideal parallel rays with a fixed 1 mm input diameter.</p>
+<p><b>Propagation.</b> The diagram applies paraxial free-space and thin-lens matrices to each beam. For a matrix with first row A, B, its effective Gaussian radius is √[(A w₀)² + (B tan θ)²], with w₀ = λ/(π tan θ) for nonzero θ. The central lines trace rays from the source centre. The coloured boundaries represent the estimated 1/e² envelope. Each beam is normalised separately. The preview is an ideal Gaussian cross-section for the selected axis on a 640 × 512 sensor with 15 µm pixels. The transverse axis rescales to fit the largest envelope. The 0° example is purely geometrical.</p>
+<p><b>Coordinates.</b> In direct mode the origin is the glass face. With lenses it is the metalens reference plane 104 µm beyond the glass. Positions are absolute optical coordinates from that origin. The lens symbols represent principal planes. Use the mechanical dimensions in the guide for the specified real lens. The relay shows the transmitted path at the receiver plane. Its separate camera arm is described in the relay guide.</p>
+<p><b>Scope.</b> This is a first-order model of the bright core. It leaves out beam clipping by optics, aberrations, sidelobes, misalignment and phase errors. Widths near a focus depend on the assumed Gaussian source waist. Changing optics here does not rerun Meep or predict coupling efficiency.</p>
+</div></details>
+</section>
+<section id="measure">
+<div class="eyebrow">DATA ANALYSIS</div><h2 class="title">Measure beam divergence</h2>
+<p>For a quick estimate, enter the full width at 13.53% of peak intensity on a lens-free camera.</p>
+<div class="calc">
+<div><div class="fields">
+<label>Sample<select id="sample"><option value="0.104">Metalens</option><option value="0">Bare fibre</option></select></label>
+<label>Glass to sensor (mm)<input id="gap" type="number" step="any" min="0.105" value="20"></label>
+<label>Width (pixels)<input type="number" id="width" value="160" min="0" step="any"></label>
+<label>Pixel pitch (µm)<input id="pitch" type="number" min="0" step="any" value="15"></label>
+</div><small>Example values shown initially. Half-angle = arctan[width / (2 × propagation distance)].</small></div>
+<div id="result" role="status"></div>
+</div>
+<div class="two">
+<a class="card" href="files/Lens_free_divergence_calculator.html"><b>Camera image calculator <span>↗</span></b><p>Load intensity matrices, fit x and y profiles, compare them with Meep and export results as CSV.</p></a>
+<a class="card" href="files/Fixed_relay_calculator_1550nm.html"><b>Fixed-relay calculator <span>↗</span></b><p>Compare calibrated angular cuts and calculate link power and the corrected mode fraction.</p></a>
+</div>
+<small>Camera data are processed locally in your browser. Keep your original files for each seating.</small>
+</section>
+<section id="guides">
+<div class="eyebrow">EXPERIMENTAL SETUP</div><h2 class="title">Bench guides</h2>
+<div class="two">
+<article><a href="files/Lens_free_divergence_1550nm.png"><img alt="Direct camera placement for a bare fibre and a metalens" loading="lazy" src="files/Lens_free_divergence_1550nm.png"></a>
+<h3>Direct far field</h3><p>Set the effective sensor plane 20.00 mm from the glass face. Keep it fixed when swapping tips. Check the distance once at 22 mm before collecting the final data.</p>
+<a href="files/Beam_divergence_1550nm_bench_guide.pdf">Divergence guide · PDF ↗</a></article>
+<article><a href="files/One_lens_divergence_1550nm.png"><img alt="One-lens angular measurement at the back focal plane" loading="lazy" src="files/One_lens_divergence_1550nm.png"></a>
+<h3>Focal plane and fixed relay</h3><p>Calibrate the angle map at the back focal plane of L1. For a separate power measurement, verify the accepted receiver mode and both power paths.</p>
+<a href="files/Fixed_relay_1550nm_verified_protocol_v2.pdf">Fixed-relay guide · PDF ↗</a></article></div>
+<p class="safety">1550 nm light is invisible. Use approved laser controls, suitable eyewear and beam stops. Shutter the source before moving hardware.</p>
+</section>
+</main><footer><div class="wrap">MetalensNN &nbsp; / &nbsp; 1550 nm <a href="https://github.com/ph7klw76/metalensNN/tree/main/docs/bench">View source ↗</a></div></footer>
+</body></html>
